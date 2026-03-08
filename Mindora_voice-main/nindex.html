@@ -1,0 +1,1873 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>Mini n8n – AI + Manual + Voice Automation</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <style>
+        :root {
+            --bg: #0b1020;
+            --bg-soft: #121829;
+            --bg-softer: #171f32;
+            --accent: #4f46e5;
+            --accent-soft: rgba(79, 70, 229, 0.2);
+            --accent-strong: #f97316;
+            --text: #e5e7eb;
+            --muted: #9ca3af;
+            --border: #1f2937;
+            --danger: #ef4444;
+            --success: #22c55e;
+            --voice-active: #10b981;
+            --voice-speaking: #8b5cf6;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            background: radial-gradient(circle at top, #1f2937 0, #020617 50%, #000 100%);
+            color: var(--text);
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .app-shell {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        header {
+            padding: 10px 18px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: linear-gradient(90deg, rgba(15,23,42,0.9), rgba(15,23,42,0.4));
+            backdrop-filter: blur(18px);
+        }
+
+        header .title {
+            font-size: 18px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        header .badge {
+            background: var(--accent-soft);
+            color: var(--accent);
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 11px;
+        }
+
+        /* Voice Status Indicator */
+        .voice-indicator {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 12px;
+            border-radius: 999px;
+            background: rgba(15,23,42,0.9);
+            border: 1px solid var(--border);
+            font-size: 12px;
+            transition: all 0.3s;
+            cursor: pointer;
+        }
+
+        .voice-indicator:hover {
+            border-color: var(--voice-active);
+        }
+
+        .voice-indicator.listening {
+            border-color: var(--voice-active);
+            background: rgba(16, 185, 129, 0.15);
+            color: var(--voice-active);
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        .voice-indicator.speaking {
+            border-color: var(--voice-speaking);
+            background: rgba(139, 92, 246, 0.15);
+            color: var(--voice-speaking);
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.8; transform: scale(1.02); }
+        }
+
+        .voice-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--muted);
+            transition: all 0.3s;
+        }
+
+        .voice-indicator.listening .voice-dot {
+            background: var(--voice-active);
+            animation: pulse-dot 1s ease-in-out infinite;
+        }
+
+        .voice-indicator.speaking .voice-dot {
+            background: var(--voice-speaking);
+            animation: pulse-dot 0.5s ease-in-out infinite;
+        }
+
+        @keyframes pulse-dot {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.4); }
+        }
+
+        /* Voice Waveform Animation */
+        .voice-waveform {
+            display: none;
+            align-items: center;
+            gap: 2px;
+            height: 16px;
+        }
+
+        .voice-indicator.listening .voice-waveform {
+            display: flex;
+        }
+
+        .voice-bar {
+            width: 2px;
+            background: var(--voice-active);
+            border-radius: 2px;
+            animation: wave 0.8s ease-in-out infinite;
+        }
+
+        .voice-bar:nth-child(1) { animation-delay: 0s; }
+        .voice-bar:nth-child(2) { animation-delay: 0.1s; }
+        .voice-bar:nth-child(3) { animation-delay: 0.2s; }
+        .voice-bar:nth-child(4) { animation-delay: 0.3s; }
+
+        @keyframes wave {
+            0%, 100% { height: 4px; }
+            50% { height: 14px; }
+        }
+
+        header .controls {
+            display: flex;
+            gap: 8px;
+        }
+
+        button {
+            border: none;
+            cursor: pointer;
+            border-radius: 999px;
+            padding: 6px 14px;
+            font-size: 13px;
+            font-weight: 500;
+            background: var(--bg-softer);
+            color: var(--text);
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.2s;
+        }
+
+        button:hover {
+            transform: translateY(-1px);
+            border-color: var(--accent);
+        }
+
+        button.primary {
+            background: linear-gradient(135deg, var(--accent), #6366f1);
+            border: none;
+            color: white;
+            box-shadow: 0 0 0 1px rgba(129, 140, 248, 0.5),
+                        0 12px 30px rgba(79, 70, 229, 0.5);
+        }
+
+        button.voice-btn {
+            background: linear-gradient(135deg, var(--voice-active), #14b8a6);
+            border: none;
+            color: white;
+            box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.5),
+                        0 8px 20px rgba(16, 185, 129, 0.4);
+        }
+
+        button.voice-btn.active {
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        button.danger {
+            background: radial-gradient(circle at top left, rgba(248,113,113,0.5), var(--danger));
+            border: none;
+        }
+
+        button:active {
+            transform: translateY(1px);
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        main {
+            display: grid;
+            grid-template-columns: 260px minmax(0, 1fr) 280px;
+            grid-template-rows: minmax(0, 1fr) 180px;
+            gap: 10px;
+            padding: 10px;
+            height: calc(100vh - 50px);
+        }
+
+        .panel {
+            background: radial-gradient(circle at top left, #1f2937, #020617);
+            border-radius: 18px;
+            border: 1px solid rgba(31,41,55,0.9);
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 22px 60px rgba(15,23,42,0.85);
+        }
+
+        .panel-inner {
+            padding: 10px 12px;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .panel-title {
+            font-size: 13px;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--muted);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .pill {
+            border-radius: 999px;
+            padding: 2px 8px;
+            font-size: 11px;
+            background: rgba(15,23,42,0.85);
+            border: 1px solid rgba(148,163,184,0.3);
+        }
+
+        /* Tabs and Content for Left Panel */
+        .tab-controls {
+            display: flex;
+            border-bottom: 1px solid var(--border);
+            margin-bottom: 8px;
+        }
+        
+        .tab-btn {
+            background: transparent;
+            border: none;
+            padding: 6px 12px;
+            font-size: 12px;
+            color: var(--muted);
+            border-bottom: 2px solid transparent;
+            transition: all 0.2s;
+            cursor: pointer;
+            border-radius: 0;
+            flex: 1;
+        }
+        
+        .tab-btn.active {
+            color: var(--text);
+            border-bottom-color: var(--accent);
+            font-weight: 500;
+        }
+
+        .tab-content {
+            height: calc(100% - 40px);
+            overflow: hidden;
+            padding-bottom: 8px;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        /* AI Chat Interface */
+        .ai-chat-container {
+            flex: 1;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .ai-messages {
+            flex: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            padding: 4px;
+        }
+
+        .ai-message {
+            padding: 8px 10px;
+            border-radius: 12px;
+            font-size: 12px;
+            max-width: 85%;
+            animation: slideIn 0.3s ease-out;
+            line-height: 1.5;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .ai-message.user {
+            background: var(--accent-soft);
+            border: 1px solid var(--accent);
+            align-self: flex-end;
+            margin-left: auto;
+        }
+
+        .ai-message.assistant {
+            background: rgba(15,23,42,0.95);
+            border: 1px solid rgba(55,65,81,0.9);
+            align-self: flex-start;
+        }
+
+        .ai-message.error {
+            background: rgba(239,68,68,0.2);
+            border: 1px solid var(--danger);
+        }
+
+        .ai-message.voice {
+            background: rgba(16, 185, 129, 0.15);
+            border: 1px solid var(--voice-active);
+            position: relative;
+        }
+
+        .ai-message.voice::before {
+            content: "🎤";
+            position: absolute;
+            top: -8px;
+            right: 8px;
+            font-size: 14px;
+        }
+
+        .ai-input-container {
+            display: flex;
+            gap: 6px;
+            padding-top: 8px;
+            border-top: 1px solid var(--border);
+        }
+
+        .ai-input {
+            flex: 1;
+            background: rgba(15,23,42,0.95);
+            border-radius: 10px;
+            border: 1px solid rgba(55,65,81,0.9);
+            padding: 8px 12px;
+            font-size: 12px;
+            color: var(--text);
+            outline: none;
+            resize: none;
+            min-height: 36px;
+            max-height: 80px;
+        }
+
+        .ai-input:focus {
+            border-color: var(--accent);
+        }
+
+        /* Voice Input Button */
+        .voice-input-btn {
+            background: linear-gradient(135deg, var(--voice-active), #14b8a6);
+            border: 1px solid rgba(16, 185, 129, 0.5);
+            padding: 8px 12px;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.2s;
+            color: white;
+            font-size: 16px;
+        }
+
+        .voice-input-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 4px 12px rgba(16, 185, 129, 0.4);
+        }
+
+        .voice-input-btn.active {
+            background: linear-gradient(135deg, var(--voice-speaking), #a855f7);
+            animation: pulse 1.5s ease-in-out infinite;
+        }
+        
+        /* Palette */
+        #palette-content {
+            height: 100%;
+            overflow-y: auto;
+        }
+
+        .palette-list {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            padding-right: 6px; 
+        }
+
+        .palette-item {
+            padding: 8px;
+            border-radius: 12px;
+            background: rgba(15,23,42,0.8);
+            border: 1px solid rgba(55,65,81,0.9);
+            cursor: grab;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            font-size: 13px;
+            transition: all 0.1s;
+        }
+
+        .palette-item span.type {
+            font-size: 11px;
+            color: var(--muted);
+        }
+        
+        .palette-item:hover {
+            border-color: var(--accent);
+            background: radial-gradient(circle at top left, rgba(79,70,229,0.2), rgba(15,23,42,0.9));
+        }
+
+
+        /* Canvas */
+        .canvas-wrapper {
+            position: relative;
+            flex: 1;
+            overflow: hidden;
+            border-radius: 18px;
+        }
+
+        #canvas {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            cursor: default;
+        }
+
+        #connections {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+        }
+
+        .node {
+            position: absolute;
+            min-width: 140px;
+            max-width: 220px;
+            padding: 6px 8px;
+            border-radius: 14px;
+            background: rgba(15,23,42,0.95);
+            border: 1px solid rgba(75,85,99,0.9);
+            box-shadow: 0 10px 30px rgba(15,23,42,0.9);
+            cursor: grab;
+        }
+
+        .node.selected {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 1px rgba(129,140,248,0.9), 0 16px 40px rgba(79,70,229,0.8);
+        }
+
+        .node-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 13px;
+            margin-bottom: 4px;
+        }
+
+        .node-type {
+            font-size: 11px;
+            color: var(--muted);
+            text-transform: uppercase;
+        }
+
+        .node-actions {
+            display: flex;
+            gap: 4px;
+        }
+
+        .node-pin {
+            width: 10px;
+            height: 10px;
+            border-radius: 999px;
+            background: var(--accent);
+        }
+
+        .node-body {
+            font-size: 11px;
+            color: var(--muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .node-footer {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 4px;
+            font-size: 10px;
+        }
+
+        .chip {
+            border-radius: 999px;
+            padding: 2px 6px;
+            border: 1px solid rgba(148,163,184,0.4);
+        }
+
+        .connect-btn {
+            border-radius: 999px;
+            padding: 2px 6px;
+            border: 1px solid rgba(148,163,184,0.4);
+            font-size: 10px;
+            background: rgba(15,23,42,0.9);
+            cursor: pointer;
+        }
+
+        .connect-btn.active {
+            border-color: var(--accent-strong);
+            color: var(--accent-strong);
+        }
+
+        /* Config panel */
+        .config-fields {
+            margin-top: 6px;
+            padding-top: 6px;
+            border-top: 1px solid rgba(31,41,55,0.95);
+            overflow: auto;
+            flex: 1;
+        }
+
+        .field {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            margin-bottom: 8px;
+        }
+
+        .field label {
+            font-size: 11px;
+            color: var(--muted);
+        }
+
+        .field input,
+        .field select,
+        .field textarea {
+            background: rgba(15,23,42,0.95);
+            border-radius: 10px;
+            border: 1px solid rgba(55,65,81,0.9);
+            padding: 6px 8px;
+            font-size: 12px;
+            color: var(--text);
+            outline: none;
+        }
+
+        .field textarea {
+            min-height: 60px;
+            resize: vertical;
+        }
+        
+        .config-fields h3 {
+            font-size: 14px;
+            color: var(--accent);
+            margin: 10px 0 5px;
+            border-bottom: 1px solid rgba(79, 70, 229, 0.2);
+            padding-bottom: 3px;
+        }
+
+
+        /* Run log */
+        #log-container {
+            font-size: 11px;
+            overflow: auto;
+            padding: 4px 0;
+            display: flex;
+            flex-direction: column-reverse;
+        }
+
+        .log-entry {
+            padding: 4px 0;
+            border-top: 1px solid rgba(31,41,55,0.8);
+        }
+
+        .log-entry:first-child {
+            border-top: none;
+        }
+
+        .log-ts {
+            color: var(--muted);
+            font-size: 10px;
+        }
+
+        .log-msg {
+            margin-top: 2px;
+            white-space: pre-wrap; 
+        }
+
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            border-radius: 999px;
+            padding: 2px 8px;
+            border: 1px solid rgba(148,163,184,0.4);
+            font-size: 11px;
+        }
+
+        .status-pill.running {
+            border-color: #facc15;
+            color: #facc15;
+        }
+
+        .status-pill.finished {
+            border-color: var(--success);
+            color: var(--success);
+        }
+
+        .status-pill.error {
+            border-color: var(--danger);
+            color: var(--danger);
+        }
+
+        .loading-dots {
+            display: inline-block;
+        }
+
+        .loading-dots::after {
+            content: '.';
+            animation: dots 1.5s steps(3, end) infinite;
+        }
+
+        @keyframes dots {
+            0%, 20% { content: '.'; }
+            40% { content: '..'; }
+            60%, 100% { content: '...'; }
+        }
+    </style>
+</head>
+<body>
+<div class="app-shell">
+    <header>
+        <div class="title">
+            <span>🧠 Mini n8n</span>
+            <span class="badge">AI + Voice + Manual</span>
+            <span class="voice-indicator" id="voice-status" onclick="toggleVoiceMode()" title="Click to toggle voice mode">
+                <span class="voice-dot"></span>
+                <div class="voice-waveform">
+                    <div class="voice-bar"></div>
+                    <div class="voice-bar"></div>
+                    <div class="voice-bar"></div>
+                    <div class="voice-bar"></div>
+                </div>
+                <span id="voice-status-text">Voice: Off</span>
+            </span>
+        </div>
+        <div class="controls">
+            <button class="voice-btn" onclick="quickVoiceCommand()" id="quick-voice-btn">
+                🎤 Quick Voice
+            </button>
+            <button onclick="clearCanvas()">🗑️ Clear</button>
+            <button onclick="saveWorkflow()">💾 Save</button>
+            <button class="primary" onclick="runWorkflow()">▶ Run Workflow</button>
+            <button onclick="zoomOut()">➖</button>
+            <button onclick="resetZoom()">🔄</button>
+            <button onclick="zoomIn()">➕</button>
+            <button onclick="zoomToFit()">🖼️ Fit</button>
+
+        </div>
+        
+
+    </header>
+
+    <main>
+        <section class="panel">
+            <div class="panel-inner">
+                <div class="tab-controls">
+                    <button class="tab-btn active" data-tab="ai">🤖 AI Assistant</button>
+                    <button class="tab-btn" data-tab="manual">⚙️ Manual Palette</button>
+                </div>
+                
+                <div class="tab-content">
+                    <div class="ai-chat-container" id="ai-tab-content" style="display: flex;">
+                        <div class="ai-messages" id="ai-messages">
+                            <div class="ai-message assistant">
+                                <b>👋 Welcome to Mini n8n!</b><br><br>
+                                <b>🎤 Voice Mode:</b><br>
+                                1. Click the voice indicator above<br>
+                                2. Say "Hey Mindora" + your command<br>
+                                3. I'll create workflows automatically!<br><br>
+                                <b>💬 Type Mode:</b><br>
+                                • "Send email to john@example.com..."<br>
+                                • "Create workflow that runs every hour"<br><br>
+                                <b>⚙️ Manual Mode:</b><br>
+                                • Switch to Manual tab<br>
+                                • Drag nodes to canvas
+                            </div>
+                        </div>
+                        <div class="ai-input-container">
+                            <button class="voice-input-btn" id="voice-input-btn" onclick="startQuickVoiceInput()" title="Quick voice input">
+                                🎤
+                            </button>
+                            <textarea 
+                                class="ai-input" 
+                                id="ai-input" 
+                                placeholder="Type or use voice: 'create a workflow to send emails'..."
+                                rows="1"
+                            ></textarea>
+                            <button class="primary" onclick="sendAIMessage()" id="ai-send-btn">
+                                ✨ Send
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="palette-and-manual" id="manual-tab-content" style="display:none;">
+                        <div class="panel-title">
+                            <span>Drag to Canvas</span>
+                        </div>
+                        <div id="palette-content">
+                            </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="panel-inner canvas-wrapper">
+                <div class="panel-title">
+                    <span>Workflow Canvas</span>
+                    <span class="pill" id="connect-status">Connect: idle</span>
+                </div>
+                <div id="zoom-container" style="width:100%; height:100%; transform-origin: 0 0;">
+                <div id="canvas">
+                    <svg id="connections"></svg>
+                </div>
+            </div>
+
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="panel-inner">
+                <div class="panel-title">
+                    <span>Node Config</span>
+                    <span class="pill" id="selected-node-label">None selected</span>
+                </div>
+                <div class="config-fields" id="config-fields">
+                    <p style="font-size:12px;color:var(--muted);">
+                        <b>🎤 Quick Start:</b><br>
+                        1. Click voice indicator<br>
+                        2. Say "Hey Mindora"<br>
+                        3. Describe your workflow<br><br>
+                        <b>Manual Mode:</b><br>
+                        • Click nodes to configure<br>
+                        • Drag to reposition<br>
+                        • Click "Link" to connect
+                    </p>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel" style="grid-column: 1 / span 3;">
+            <div class="panel-inner">
+                <div class="panel-title">
+                    <span>Run Log</span>
+                    <span id="run-status" class="status-pill">Idle</span>
+                </div>
+                <div id="log-container"></div>
+            </div>
+        </section>
+    </main>
+</div>
+
+<script>
+    // ===== Workflow state =====
+    let nodes = [];
+    let edges = [];
+    let nodeIdCounter = 1;
+    let selectedNodeId = null;
+    let connectFromNodeId = null;
+    let currentRunId = null;
+    let pollInterval = null;
+
+    let zoomLevel = 1;
+    const zoomStep = 0.1;
+    const minZoom = 0.4;
+    const maxZoom = 2.5;
+
+    const zoomContainer = document.getElementById("zoom-container");
+
+    // ===== Pan Variables =====
+    let panX = 0;
+    let panY = 0;
+    let isPanning = false;
+    let panStart = { x: 0, y: 0 };
+
+    // ===== Voice Recognition =====
+    let recognition = null;
+    let isVoiceActive = false;
+    let isQuickVoice = false;
+    let speechSynthesis = window.speechSynthesis;
+
+    const canvasEl = document.getElementById("canvas");
+    const connectionsSvg = document.getElementById("connections");
+    const configFields = document.getElementById("config-fields");
+    const selectedNodeLabel = document.getElementById("selected-node-label");
+    const connectStatus = document.getElementById("connect-status");
+    const runStatus = document.getElementById("run-status");
+    const logContainer = document.getElementById("log-container");
+    const aiMessages = document.getElementById("ai-messages");
+    const aiInput = document.getElementById("ai-input");
+    const aiSendBtn = document.getElementById("ai-send-btn");
+    const paletteContent = document.getElementById("palette-content");
+    const voiceStatusEl = document.getElementById("voice-status");
+    const voiceStatusText = document.getElementById("voice-status-text");
+    const voiceInputBtn = document.getElementById("voice-input-btn");
+
+    const paletteItems = [
+        { type: "start", label: "Start Trigger", summary: "Manual run or initial trigger", config: {} },
+        { type: "cron", label: "Cron Trigger", summary: "Run periodically by interval", config: { interval: 60 } },
+        { type: "webhook", label: "Webhook Trigger", summary: "Trigger via HTTP endpoint", config: {} },
+        { type: "http", label: "HTTP Request", summary: "Make a GET/POST request", config: { method: "GET", url: "" } },
+        { type: "gmail_send", label: "Gmail Send", summary: "Send email via SMTP", config: { smtp_server: "smtp.gmail.com", smtp_port: 587, username: "", password: "", to: "", subject: "", body: "Hello from mini-n8n!" } },
+        { type: "delay", label: "Delay", summary: "Wait for specified seconds", config: { seconds: 5 } },
+        { type: "log", label: "Log Message", summary: "Write data to run log", config: { message: "Input data: {{ $input.data }}" } },
+    ];
+
+    // ===== Voice Recognition Setup =====
+    function initVoiceRecognition() {
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+        if (!SpeechRecognition) {
+            console.warn("⚠️ Speech Recognition not supported");
+            addAIMessage("⚠️ Voice recognition not supported in your browser. Please use Chrome, Edge, or Safari.", false, true);
+            voiceStatusText.textContent = "Not Supported";
+            return;
+        }
+
+        recognition = new SpeechRecognition();
+        recognition.continuous = true;
+        recognition.interimResults = false;
+        recognition.lang = "en-US";
+
+        recognition.onstart = () => {
+            console.log("🎤 Voice recognition started");
+            isVoiceActive = true;
+            updateVoiceStatus("listening");
+        };
+
+        recognition.onend = () => {
+            console.log("🎙️ Voice recognition ended");
+            
+            if (!isQuickVoice) {
+                isVoiceActive = false;
+                updateVoiceStatus("ready");
+            } else {
+                // Restart if in continuous mode
+                setTimeout(() => {
+                    if (isQuickVoice) {
+                        try {
+                            recognition.start();
+                        } catch (e) {
+                            console.log("Recognition restart error:", e);
+                        }
+                    }
+                }, 100);
+            }
+        };
+
+        recognition.onresult = async (event) => {
+            const transcript = event.results[event.results.length - 1][0].transcript.trim();
+            console.log("🎙️ Heard:", transcript);
+
+            // Check for wake word
+            const lowerTranscript = transcript.toLowerCase();
+            if (lowerTranscript.includes("hey mindora") || 
+                lowerTranscript.includes("hey mondora") || 
+                lowerTranscript.includes("ok mindora")) {
+                
+                const command = lowerTranscript
+                    .replace(/hey mindora|hey mondora|ok mindora/gi, "")
+                    .trim();
+
+                if (command.length > 0) {
+                    addAIMessage(`🎤 "${command}"`, true, false, true);
+                    await processVoiceCommand(command);
+                }
+            } else if (isQuickVoice && lowerTranscript.length > 0) {
+                // In quick voice mode, process any speech
+                addAIMessage(`🎤 "${transcript}"`, true, false, true);
+                await processVoiceCommand(transcript);
+                stopQuickVoiceInput();
+            }
+        };
+
+        recognition.onerror = (event) => {
+            console.error("🎙️ Speech error:", event.error);
+            if (event.error !== 'no-speech' && event.error !== 'aborted') {
+                addAIMessage(`⚠️ Voice error: ${event.error}`, false, true);
+            }
+        };
+
+        console.log("✅ Voice recognition initialized");
+    }
+
+    function updateVoiceStatus(status) {
+        voiceStatusEl.classList.remove("listening", "speaking");
+        
+        if (status === "listening") {
+            voiceStatusEl.classList.add("listening");
+            voiceStatusText.textContent = "Listening...";
+        } else if (status === "speaking") {
+            voiceStatusEl.classList.add("speaking");
+            voiceStatusText.textContent = "Speaking...";
+        } else {
+            voiceStatusText.textContent = "Voice: Off";
+        }
+    }
+
+    function toggleVoiceMode() {
+        if (!recognition) {
+            addAIMessage("⚠️ Voice recognition not available", false, true);
+            return;
+        }
+
+        isQuickVoice = !isQuickVoice;
+
+        if (isQuickVoice) {
+            try {
+                recognition.start();
+                addAIMessage("🎤 Voice mode activated! Say 'Hey Mindora' followed by your command.", false);
+                speak("Voice mode activated");
+                voiceStatusText.textContent = "Voice: On";
+            } catch (e) {
+                console.log("Recognition already running");
+            }
+        } else {
+            try {
+                recognition.stop();
+                updateVoiceStatus("ready");
+                addAIMessage("🎤 Voice mode deactivated.", false);
+                voiceStatusText.textContent = "Voice: Off";
+            } catch (e) {
+                console.log("Recognition stop error:", e);
+            }
+        }
+    }
+
+    function quickVoiceCommand() {
+        if (!recognition) {
+            addAIMessage("⚠️ Voice recognition not available", false, true);
+            return;
+        }
+
+        const btn = document.getElementById("quick-voice-btn");
+        btn.classList.add("active");
+        
+        isQuickVoice = true;
+        try {
+            recognition.start();
+            addAIMessage("🎤 Listening for your command...", false);
+            speak("I'm listening");
+        } catch (e) {
+            console.log("Recognition error:", e);
+            btn.classList.remove("active");
+        }
+
+        setTimeout(() => {
+            btn.classList.remove("active");
+        }, 5000);
+    }
+
+    function startQuickVoiceInput() {
+        if (!recognition) {
+            addAIMessage("⚠️ Voice recognition not available", false, true);
+            return;
+        }
+
+        voiceInputBtn.classList.add("active");
+        isQuickVoice = true;
+        
+        try {
+            recognition.start();
+            updateVoiceStatus("listening");
+        } catch (e) {
+            console.log("Recognition already running");
+        }
+    }
+
+    function stopQuickVoiceInput() {
+        voiceInputBtn.classList.remove("active");
+        isQuickVoice = false;
+        
+        try {
+            recognition.stop();
+        } catch (e) {
+            console.log("Recognition stop error:", e);
+        }
+    }
+
+    function speak(text) {
+        if (!speechSynthesis) return;
+        
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.rate = 1.1;
+        utterance.pitch = 1.0;
+        utterance.volume = 0.8;
+        
+        utterance.onstart = () => updateVoiceStatus("speaking");
+        utterance.onend = () => updateVoiceStatus(isQuickVoice ? "listening" : "ready");
+        
+        speechSynthesis.speak(utterance);
+    }
+
+    async function processVoiceCommand(command) {
+        try {
+            const response = await fetch("/mindora/api/voice-command", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ command })
+            });
+
+            const result = await response.json();
+            const action = result.action;
+            const message = result.message;
+
+            addAIMessage(`🧠 ${message}`, false);
+            speak(message);
+
+            // Execute actions
+            if (action === "CREATE_WORKFLOW") {
+                const workflowPrompt = result.intent?.workflow_prompt || command;
+                await generateWorkflowFromPrompt(workflowPrompt);
+            } else if (action === "RUN_WORKFLOW") {
+                await runWorkflow();
+            } else if (action === "CLEAR_WORKFLOW") {
+                clearCanvas();
+            } else if (action === "SAVE_WORKFLOW") {
+                await saveWorkflow();
+            }
+
+        } catch (error) {
+            console.error("Voice command error:", error);
+            addAIMessage(`❌ ${error.message}`, false, true);
+            speak("Sorry, there was an error");
+        }
+    }
+
+    // ===== Tab Switching Logic (AI/Manual) =====
+    document.querySelectorAll('.tab-btn').forEach(button => {
+        button.addEventListener('click', () => {
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+            document.getElementById('ai-tab-content').style.display = 'none';
+            document.getElementById('manual-tab-content').style.display = 'none';
+            
+            button.classList.add('active');
+            document.getElementById(button.dataset.tab + '-tab-content').style.display = button.dataset.tab === 'ai' ? 'flex' : 'block'; 
+        });
+    });
+
+
+    // ===== AI Chat Functions =====
+    function addAIMessage(content, isUser = false, isError = false, isVoice = false) {
+        const div = document.createElement("div");
+        div.className = `ai-message ${isUser ? 'user' : 'assistant'} ${isError ? 'error' : ''} ${isVoice ? 'voice' : ''}`;
+        div.innerHTML = content;
+        aiMessages.appendChild(div);
+        aiMessages.scrollTop = aiMessages.scrollHeight;
+    }
+
+    async function sendAIMessage() {
+        const prompt = aiInput.value.trim();
+        if (!prompt) return;
+
+        await generateWorkflowFromPrompt(prompt);
+        aiInput.value = "";
+    }
+
+    async function generateWorkflowFromPrompt(prompt) {
+        addAIMessage(prompt, true);
+        aiSendBtn.disabled = true;
+        aiSendBtn.innerHTML = '<span class="loading-dots">Generating</span>';
+
+        try {
+            const response = await fetch("/mindora/api/ai/generate-workflow", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ prompt })
+            });
+
+            if (!response.ok) {
+                const error = await response.json();
+                throw new Error(error.error || "Failed to generate workflow");
+            }
+
+            const workflow = await response.json();
+            
+            // Update workflow
+            nodes = workflow.nodes || [];
+            edges = workflow.edges || [];
+            
+            // Update node counter
+            const maxId = nodes.reduce((max, n) => {
+                const num = parseInt(String(n.id).split("-")[1] || "0", 10);
+                return Math.max(max, isNaN(num) ? 0 : num);
+            }, 0);
+            nodeIdCounter = maxId + 1;
+
+            renderCanvas();
+            selectNode(nodes[0]?.id || null);
+            
+            addAIMessage(`✅ Workflow created successfully!<br><br>📌 <b>Next steps:</b><br>1. Click the nodes (especially Gmail) to configure your settings.<br>2. Click "Run Workflow" to execute.`);
+            speak("Workflow created successfully");
+            
+            await saveWorkflow(true);
+
+        } catch (error) {
+            addAIMessage(`❌ Error: ${error.message}`, false, true);
+            speak("Sorry, workflow creation failed");
+        } finally {
+            aiSendBtn.disabled = false;
+            aiSendBtn.innerHTML = '✨ Send';
+        }
+    }
+
+    // Enter key to send
+    aiInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            sendAIMessage();
+        }
+    });
+
+    // Auto-resize textarea
+    aiInput.addEventListener("input", () => {
+        aiInput.style.height = "36px";
+        aiInput.style.height = Math.min(aiInput.scrollHeight, 80) + "px";
+    });
+
+    // ===== Utility =====
+    function genNodeId() {
+        return "node-" + (nodeIdCounter++);
+    }
+
+    function findNode(id) {
+        return nodes.find(n => n.id === id);
+    }
+
+    function updateStatusPill(status) {
+        runStatus.innerHTML = status;
+        runStatus.classList.remove("running", "finished", "error");
+        if (status.toLowerCase().includes("running")) runStatus.classList.add("running");
+        else if (status.toLowerCase().includes("finished")) runStatus.classList.add("finished");
+        else if (status.toLowerCase().includes("error")) runStatus.classList.add("error");
+    }
+
+    function friendlyLabel(type) {
+        const item = paletteItems.find(p => p.type === type);
+        return item ? item.label : type;
+    }
+
+    function clearCanvas() {
+        if (!confirm("Clear all nodes and edges?")) return;
+        nodes = [];
+        edges = [];
+        selectedNodeId = null;
+        renderCanvas();
+        configFields.innerHTML = `<p style="font-size:12px;color:var(--muted);">Canvas cleared. Use AI or drag nodes to start.</p>`;
+        selectedNodeLabel.textContent = "None selected";
+        saveWorkflow(true);
+    }
+    
+    // ===== Palette Rendering and Drag/Drop (Manual Mode) =====
+    function renderPalette() {
+        paletteContent.innerHTML = '<div class="palette-list"></div>';
+        const list = paletteContent.querySelector('.palette-list');
+        
+        paletteItems.forEach(item => {
+            const el = document.createElement("div");
+            el.className = "palette-item";
+            el.draggable = true;
+            el.dataset.type = item.type;
+            el.innerHTML = `
+                <div>${item.label}</div>
+                <span class="type">${item.summary}</span>
+            `;
+            
+            el.addEventListener("dragstart", (e) => {
+                e.dataTransfer.setData("text/plain", item.type);
+                e.dataTransfer.effectAllowed = "copy";
+            });
+
+            list.appendChild(el);
+        });
+        
+        canvasEl.addEventListener("dragover", (e) => {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "copy";
+        });
+        
+        canvasEl.addEventListener("drop", (e) => {
+            e.preventDefault();
+            const nodeType = e.dataTransfer.getData("text/plain");
+            const paletteItem = paletteItems.find(p => p.type === nodeType);
+            
+            if (paletteItem) {
+                const canvasRect = canvasEl.getBoundingClientRect();
+                const x = e.clientX - canvasRect.left;
+                const y = e.clientY - canvasRect.top;
+                
+                addNode(nodeType, x, y);
+            }
+        });
+    }
+    
+    function addNode(type, x, y) {
+        const item = paletteItems.find(p => p.type === type);
+        if (!item) return;
+
+        const newNode = {
+            id: genNodeId(),
+            type: type,
+            label: item.label,
+            x: x - 75,
+            y: y - 25,
+            config: JSON.parse(JSON.stringify(item.config || {}))
+        };
+
+        nodes.push(newNode);
+        renderCanvas();
+        selectNode(newNode.id);
+        saveWorkflow(true);
+    }
+
+    // ===== Canvas render =====
+    function nodeSummary(node) {
+        const cfg = node.config || {};
+        switch (node.type) {
+            case "http":
+                return `Method: ${cfg.method || "GET"} / URL: ${cfg.url || "(none)"}`;
+            case "delay":
+                return `Wait: ${cfg.seconds || 0}s`;
+            case "log":
+                const msg = (cfg.message || "Log input").replace(/<[^>]*>/g, '').substring(0, 30);
+                return `Msg: ${msg}...`;
+            case "gmail_send":
+                return `To: ${cfg.to || "(none)"} / Sub: ${cfg.subject || "(none)"}`;
+            case "cron":
+                return `Every: ${cfg.interval || "?"}s`;
+            case "webhook":
+                const webhookUrl = `${window.location.origin}/webhook/${node.id}`;
+                return `URL: ${webhookUrl.replace(window.location.origin, '...')}`;
+            default:
+                return "&nbsp;";
+        }
+    }
+
+    function renderCanvas() {
+        const existingNodes = canvasEl.querySelectorAll(".node");
+        existingNodes.forEach(n => n.remove());
+
+        nodes.forEach(node => {
+            const el = document.createElement("div");
+            el.className = "node";
+            el.style.left = (node.x || 50) + "px";
+            el.style.top = (node.y || 50) + "px";
+            el.dataset.id = node.id;
+            if (node.id === selectedNodeId) {
+                el.classList.add("selected");
+            }
+            
+            const isTrigger = ["start", "cron", "webhook"].includes(node.type);
+            const pinHtml = isTrigger ? '<div style="width: 10px;"></div>' : '<div class="node-pin"></div>';
+
+            el.innerHTML = `
+                <div class="node-header">
+                    <div>
+                        <div>${node.label || friendlyLabel(node.type)}</div>
+                        <div class="node-type">${node.type}</div>
+                    </div>
+                    <div class="node-actions">
+                        <button class="connect-btn" data-connect-id="${node.id}">Link</button>
+                        ${pinHtml}
+                    </div>
+                </div>
+                <div class="node-body">
+                    ${nodeSummary(node)}
+                </div>
+                <div class="node-footer">
+                    <span class="chip">id: ${node.id}</span>
+                    <span style="cursor:pointer;font-size:10px;" data-delete-id="${node.id}">✖</span>
+                </div>
+            `;
+
+            el.addEventListener("mousedown", onNodeMouseDown);
+            el.addEventListener("click", (ev) => {
+                if (ev.target.dataset.deleteId) {
+                    deleteNode(ev.target.dataset.deleteId);
+                    ev.stopPropagation();
+                    return;
+                }
+                selectNode(node.id);
+                ev.stopPropagation();
+            });
+
+            canvasEl.appendChild(el);
+        });
+
+        canvasEl.querySelectorAll(".connect-btn").forEach(btn => {
+            if (btn.dataset.connectId === connectFromNodeId) {
+                btn.classList.add("active");
+            }
+
+            btn.addEventListener("click", ev => {
+                ev.stopPropagation();
+                const nodeId = btn.dataset.connectId;
+                
+                document.querySelectorAll(".connect-btn").forEach(b => b.classList.remove("active"));
+
+                if (!connectFromNodeId) {
+                    connectFromNodeId = nodeId;
+                    connectStatus.textContent = `Connect: from ${nodeId}`;
+                    btn.classList.add("active");
+                } else if (connectFromNodeId === nodeId) {
+                    connectFromNodeId = null;
+                    connectStatus.textContent = "Connect: idle";
+                    btn.classList.remove("active");
+                } else {
+                    const existingEdge = edges.some(e => e.from === connectFromNodeId && e.to === nodeId);
+                    if (!existingEdge) {
+                        edges.push({
+                            id: "edge-" + Date.now(),
+                            from: connectFromNodeId,
+                            to: nodeId
+                        });
+                    }
+                    
+                    connectFromNodeId = null;
+                    connectStatus.textContent = "Connect: idle";
+                    renderConnections();
+                    saveWorkflow(true);
+                }
+            });
+        });
+
+        renderConnections();
+    }
+
+    function renderConnections() {
+        connectionsSvg.innerHTML = "";
+        
+        if (!document.getElementById("arrowhead")) {
+            const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
+            const marker = document.createElementNS("http://www.w3.org/2000/svg", "marker");
+            marker.setAttribute("id", "arrowhead");
+            marker.setAttribute("viewBox", "0 0 10 10");
+            marker.setAttribute("refX", "9");
+            marker.setAttribute("refY", "5");
+            marker.setAttribute("markerUnits", "strokeWidth");
+            marker.setAttribute("markerWidth", "6");
+            marker.setAttribute("markerHeight", "6");
+            marker.setAttribute("orient", "auto");
+            const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+            path.setAttribute("d", "M 0 0 L 10 5 L 0 10 z");
+            path.setAttribute("fill", "rgba(148,163,184,0.9)");
+            marker.appendChild(path);
+            defs.appendChild(marker);
+            connectionsSvg.appendChild(defs);
+        }
+
+        edges.forEach(edge => {
+            const fromNode = findNode(edge.from);
+            const toNode = findNode(edge.to);
+            if (!fromNode || !toNode) return;
+
+            const fromEl = document.querySelector(`.node[data-id="${fromNode.id}"]`);
+            const toEl = document.querySelector(`.node[data-id="${toNode.id}"]`);
+            if (!fromEl || !toEl) return;
+
+            const fromRect = fromEl.getBoundingClientRect();
+            const toRect = toEl.getBoundingClientRect();
+            const canvasRect = canvasEl.getBoundingClientRect();
+
+            const fromX = fromRect.right - canvasRect.left - 10;
+            const fromY = fromRect.top - canvasRect.top + fromRect.height / 2;
+            const toX = toRect.left - canvasRect.left + 10;
+            const toY = toRect.top - canvasRect.top + toRect.height / 2;
+
+            const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
+            
+            const dx = Math.max(50, Math.abs(toX - fromX) / 2);
+            const d = `M ${fromX},${fromY} C ${fromX + dx},${fromY} ${toX - dx},${toY} ${toX},${toY}`;
+            
+            line.setAttribute("d", d);
+            line.setAttribute("stroke", "rgba(148,163,184,0.9)");
+            line.setAttribute("stroke-width", "2");
+            line.setAttribute("fill", "none");
+            line.setAttribute("marker-end", "url(#arrowhead)");
+            connectionsSvg.appendChild(line);
+        });
+    }
+
+    // ===== Node dragging =====
+    let dragState = null;
+
+    function onNodeMouseDown(ev) {
+        if (ev.target.classList.contains('connect-btn') || ev.target.dataset.deleteId) return;
+
+        const nodeEl = ev.currentTarget;
+        const nodeId = nodeEl.dataset.id;
+        const node = findNode(nodeId);
+        if (!node) return;
+        
+        selectNode(nodeId);
+
+        const rect = nodeEl.getBoundingClientRect();
+        const canvasRect = canvasEl.getBoundingClientRect();
+        dragState = {
+            nodeId,
+            offsetX: ev.clientX - rect.left,
+            offsetY: ev.clientY - rect.top,
+            canvasLeft: canvasRect.left,
+            canvasTop: canvasRect.top
+        };
+        document.addEventListener("mousemove", onNodeMouseMove);
+        document.addEventListener("mouseup", onNodeMouseUp);
+    }
+
+    function onNodeMouseMove(ev) {
+        if (!dragState) return;
+        const node = findNode(dragState.nodeId);
+        if (!node) return;
+        const x = ev.clientX - dragState.canvasLeft - dragState.offsetX;
+        const y = ev.clientY - dragState.canvasTop - dragState.offsetY;
+        node.x = x;
+        node.y = y;
+        renderCanvas();
+    }
+
+    function onNodeMouseUp() {
+        if (dragState) {
+            saveWorkflow(true);
+        }
+        dragState = null;
+        document.removeEventListener("mousemove", onNodeMouseMove);
+        document.removeEventListener("mouseup", onNodeMouseUp);
+    }
+
+    // ===== Selection & config =====
+    function selectNode(id) {
+        selectedNodeId = id;
+        const node = findNode(id);
+        renderCanvas();
+        renderConfig(node);
+    }
+
+    function deleteNode(id) {
+        nodes = nodes.filter(n => n.id !== id);
+        edges = edges.filter(e => e.from !== id && e.to !== id);
+        if (selectedNodeId === id) {
+            selectedNodeId = null;
+            configFields.innerHTML = `<p style="font-size:12px;color:var(--muted);">Node deleted. Select another node.</p>`;
+            selectedNodeLabel.textContent = "None selected";
+        }
+        renderCanvas();
+        saveWorkflow(true);
+    }
+
+    function onConfigChange(ev) {
+        const node = findNode(selectedNodeId);
+        if (!node) return;
+        
+        const field = ev.target.dataset.field;
+        let value = ev.target.value;
+        const type = ev.target.type;
+
+        if (type === "number" || ev.target.tagName === 'SELECT') {
+            value = ev.target.value;
+        }
+
+        if (field === "label") {
+            node.label = value;
+        } else {
+            node.config = node.config || {};
+            node.config[field] = value;
+        }
+        
+        renderCanvas();
+    }
+
+    function renderConfig(node) {
+        if (!node) {
+            configFields.innerHTML = `<p style="font-size:12px;color:var(--muted);">No node selected.</p>`;
+            selectedNodeLabel.textContent = "None selected";
+            return;
+        }
+        selectedNodeLabel.textContent = node.id;
+        const cfg = node.config || {};
+        let html = "";
+
+        html += `
+            <div class="field">
+                <label>Label</label>
+                <input type="text" data-field="label" value="${node.label || ""}" />
+            </div>
+        `;
+        
+        html += '<hr style="margin: 10px 0; border-color: rgba(31,41,55,0.4);">';
+
+        if (node.type === "http") {
+            html += `
+                <div class="field">
+                    <label>Method</label>
+                    <select data-field="method">
+                        <option ${cfg.method === "GET" ? "selected" : ""}>GET</option>
+                        <option ${cfg.method === "POST" ? "selected" : ""}>POST</option>
+                        <option ${cfg.method === "PUT" ? "selected" : ""}>PUT</option>
+                        <option ${cfg.method === "DELETE" ? "selected" : ""}>DELETE</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label>URL</label>
+                    <input type="text" data-field="url" value="${cfg.url || ""}" />
+                </div>
+            `;
+        } else if (node.type === "delay") {
+            html += `
+                <div class="field">
+                    <label>Seconds</label>
+                    <input type="number" step="1" min="0" data-field="seconds" value="${cfg.seconds || 0}" />
+                </div>
+            `;
+        } else if (node.type === "log") {
+            html += `
+                <div class="field">
+                    <label>Message (Use {{ $input.data }} for dynamic data)</label>
+                    <textarea data-field="message">${cfg.message || ""}</textarea>
+                </div>
+            `;
+        } else if (node.type === "gmail_send") {
+            html += `
+                <h3>SMTP Credentials (Gmail: Use App Password)</h3>
+                <div class="field">
+                    <label>SMTP Server (e.g., smtp.gmail.com)</label>
+                    <input type="text" data-field="smtp_server" value="${cfg.smtp_server || "smtp.gmail.com"}" />
+                </div>
+                <div class="field">
+                    <label>SMTP Port (e.g., 587)</label>
+                    <input type="number" data-field="smtp_port" value="${cfg.smtp_port || 587}" />
+                </div>
+                <div class="field">
+                    <label>Username (Your full email address)</label>
+                    <input type="email" data-field="username" value="${cfg.username || ""}" />
+                </div>
+                <div class="field">
+                    <label>App Password</label>
+                    <input type="password" data-field="password" value="${cfg.password || ""}" />
+                </div>
+                
+                <h3>Email Content</h3>
+                <div class="field">
+                    <label>To Email</label>
+                    <input type="email" data-field="to" value="${cfg.to || ""}" />
+                </div>
+                <div class="field">
+                    <label>Subject</label>
+                    <input type="text" data-field="subject" value="${cfg.subject || ""}" />
+                </div>
+                <div class="field">
+                    <label>Body</label>
+                    <textarea data-field="body">${cfg.body || ""}</textarea>
+                </div>
+            `;
+        } else if (node.type === "cron") {
+            html += `
+                <div class="field">
+                    <label>Interval (Seconds)</label>
+                    <input type="number" step="1" min="1" data-field="interval" value="${cfg.interval || 60}" />
+                </div>
+                <p style="font-size:11px;color:var(--muted);margin-top:10px;">
+                    This node will fire the workflow every **${cfg.interval || 60} seconds** in the background.
+                </p>
+            `;
+        } else if (node.type === "webhook") {
+            const webhookUrl = `${window.location.origin}/webhook/${node.id}`;
+            html += `
+                <h3>Trigger URL</h3>
+                <div class="field">
+                    <label>Webhook URL (POST or GET to trigger)</label>
+                    <input type="text" value="${webhookUrl}" readonly />
+                </div>
+                <p style="font-size:11px;color:var(--muted);margin-top:10px;">
+                    Send a **GET or POST** request to this URL to start the workflow.
+                    The request payload will be available as input data.
+                </p>
+            `;
+        } else if (node.type === "start") {
+            html += `
+                <p style="font-size:12px;color:var(--muted);margin-top:10px;">
+                    This is the default starting point when you click the "Run Workflow" button.
+                </p>
+            `;
+        } else {
+            html += `
+                <p style="font-size:12px;color:var(--muted);">
+                    No specific configuration for this node type.
+                </p>
+            `;
+        }
+
+        configFields.innerHTML = html;
+        
+        configFields.querySelectorAll("input, select, textarea").forEach(el => {
+            el.addEventListener("change", onConfigChange);
+            el.addEventListener("keyup", onConfigChange);
+        });
+    }
+
+    // ===== Workflow persistence & execution =====
+
+    async function saveWorkflow(silent = false) {
+        try {
+            const payload = { nodes, edges };
+            await fetch("/mindora/api/workflow", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            });
+            if (!silent) {
+                alert("Workflow saved successfully!");
+                speak("Workflow saved");
+            }
+        } catch (error) {
+            if (!silent) alert("Failed to save workflow. See console for details.");
+            console.error("Save Error:", error);
+        }
+    }
+
+    async function loadWorkflow() {
+        try {
+            const response = await fetch("/mindora/api/workflow");
+            if (!response.ok) throw new Error("Failed to fetch workflow");
+            const data = await response.json();
+            nodes = data.nodes || [];
+            edges = data.edges || [];
+            
+            const maxId = nodes.reduce((max, n) => {
+                const num = parseInt(String(n.id).split("-")[1] || "0", 10);
+                return Math.max(max, isNaN(num) ? 0 : num);
+            }, 0);
+            nodeIdCounter = maxId + 1;
+
+            renderCanvas();
+        } catch (error) {
+            console.error("Error loading workflow:", error);
+            nodes = [];
+            edges = [];
+            renderCanvas();
+        }
+    }
+
+    async function runWorkflow() {
+        if (currentRunId) {
+            alert("A workflow is already running. Please wait for it to finish.");
+            return;
+        }
+
+        await saveWorkflow(true);
+
+        logContainer.innerHTML = "";
+        updateStatusPill('Running <span class="loading-dots"></span>');
+        
+        try {
+            const response = await fetch("/mindora/api/workflow/run", {
+                method: "POST"
+            });
+            const data = await response.json();
+            currentRunId = data.run_id;
+            
+            addLogEntry("System", `Workflow started with Run ID: ${currentRunId}`);
+            speak("Workflow started");
+            
+            pollInterval = setInterval(pollRunLog, 1000);
+
+        } catch (error) {
+            addLogEntry("System", `Failed to start workflow. Is the backend running?`, true);
+            updateStatusPill("Error");
+            currentRunId = null;
+        }
+    }
+
+    function addLogEntry(source, message, isError = false) {
+        const entry = document.createElement("div");
+        entry.className = "log-entry";
+        const now = new Date().toLocaleTimeString();
+        
+        entry.innerHTML = `
+            <div class="log-ts">${now} | ${source}</div>
+            <div class="log-msg" style="${isError ? 'color: var(--danger); font-weight: bold;' : ''}">${message}</div>
+        `;
+        logContainer.appendChild(entry); 
+    }
+    
+    function zoomToFit(padding = 50) {
+        if (nodes.length === 0) return;
+
+        let minX = Infinity, minY = Infinity;
+        let maxX = -Infinity, maxY = -Infinity;
+
+        nodes.forEach(n => {
+            minX = Math.min(minX, n.x);
+            minY = Math.min(minY, n.y);
+            maxX = Math.max(maxX, n.x + 200);
+            maxY = Math.max(maxY, n.y + 100);
+        });
+
+        const canvasWidth = canvasEl.clientWidth;
+        const canvasHeight = canvasEl.clientHeight;
+
+        const boxWidth = maxX - minX;
+        const boxHeight = maxY - minY;
+
+        const scaleX = canvasWidth / (boxWidth + padding);
+        const scaleY = canvasHeight / (boxHeight + padding);
+
+        zoomLevel = Math.min(scaleX, scaleY, 1.2);
+
+        panX = (canvasWidth - boxWidth * zoomLevel) / 2 - minX * zoomLevel;
+        panY = (canvasHeight - boxHeight * zoomLevel) / 2 - minY * zoomLevel;
+
+        applyZoom();
+    }
+
+    // ===== Canvas Panning =====
+    zoomContainer.addEventListener("mousedown", (e) => {
+        if (e.target.classList.contains("node") || e.target.closest(".node")) return;
+
+        isPanning = true;
+        panStart.x = e.clientX - panX;
+        panStart.y = e.clientY - panY;
+    });
+
+    document.addEventListener("mousemove", (e) => {
+        if (!isPanning) return;
+        panX = e.clientX - panStart.x;
+        panY = e.clientY - panStart.y;
+        applyZoom();
+    });
+
+    document.addEventListener("mouseup", () => {
+        isPanning = false;
+    });
+
+    let lastLogEntryCount = 0;
+    async function pollRunLog() {
+        if (!currentRunId) {
+            clearInterval(pollInterval);
+            pollInterval = null;
+            return;
+        }
+        
+        try {
+            const response = await fetch(`/api/runs/${currentRunId}`);
+            if (!response.ok) throw new Error("Run log not found");
+            
+            const run = await response.json();
+            const logEntries = run.log || [];
+            
+            for (let i = lastLogEntryCount; i < logEntries.length; i++) {
+                const entry = logEntries[i];
+                const nodeInfo = entry.extra.node_id ? `[${entry.extra.node_id}] ` : '';
+                const isError = entry.message.includes("failed") || entry.message.includes("crashed") || entry.message.includes("Error:") || entry.message.includes("Authentication failure:");
+                addLogEntry(nodeInfo + 'Node', entry.message, isError);
+            }
+            lastLogEntryCount = logEntries.length;
+
+            if (run.status !== "running") {
+                clearInterval(pollInterval);
+                pollInterval = null;
+                currentRunId = null;
+                
+                if (run.status === "finished") {
+                    updateStatusPill("Finished");
+                    addLogEntry("System", "Workflow execution finished.");
+                    speak("Workflow completed");
+                } else if (run.status === "error") {
+                    updateStatusPill("Error");
+                    addLogEntry("System", "Workflow execution failed.", true);
+                    speak("Workflow failed");
+                }
+            }
+            
+        } catch (error) {
+            console.error("Error polling log:", error);
+        }
+    }
+
+    // ===== Zoom Functions =====
+    function applyZoom() {
+        zoomContainer.style.transform =
+            `translate(${panX}px, ${panY}px) scale(${zoomLevel})`;
+    }
+
+    function zoomIn() {
+        zoomLevel = Math.min(maxZoom, zoomLevel + zoomStep);
+        applyZoom();
+    }
+
+    function zoomOut() {
+        zoomLevel = Math.max(minZoom, zoomLevel - zoomStep);
+        applyZoom();
+    }
+
+    function resetZoom() {
+        zoomLevel = 1;
+        panX = 0;
+        panY = 0;
+        applyZoom();
+    }
+
+    zoomContainer.addEventListener("wheel", function(event) {
+        if (!event.ctrlKey) return;
+        event.preventDefault();
+        if (event.deltaY < 0) zoomIn();
+        else zoomOut();
+    });
+
+    // ===== Initialization =====
+    document.addEventListener("DOMContentLoaded", () => {
+        loadWorkflow();
+        renderPalette();
+        initVoiceRecognition();
+    });
+    
+    canvasEl.addEventListener('click', (ev) => {
+        if (ev.target.id === 'canvas' || ev.target.id === 'connections') {
+            selectedNodeId = null;
+            renderCanvas();
+            renderConfig(null);
+            
+            connectFromNodeId = null;
+            connectStatus.textContent = "Connect: idle";
+            document.querySelectorAll(".connect-btn").forEach(b => b.classList.remove("active"));
+        }
+    });
+</script>
+</body>
+</html>

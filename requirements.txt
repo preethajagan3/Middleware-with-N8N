@@ -1,0 +1,7 @@
+flask
+flask-cors
+PyPDF2
+python-dotenv
+requests
+google-generativeai
+groq
