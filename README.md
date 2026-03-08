@@ -56,4 +56,4 @@ This project converts such systems into an **agent-based architecture**, where:
 ## How to Run
 ```bash
 pip install -r requirements.txt
-python app3.py
+python app.py
